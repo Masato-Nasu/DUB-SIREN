@@ -1,7 +1,7 @@
 "use strict";
 
 const cachePrefix = "dub-siren:";
-const cacheName = cachePrefix + "v0.3.9";
+const cacheName = cachePrefix + "v0.3.10";
 const scope = new URL(self.registration.scope);
 const indexPath = new URL("index.html", scope).pathname;
 const appPage = scope.href;
@@ -14,6 +14,7 @@ const assets = new Set([
   "icon-512.png",
   "icon-maskable-512.png",
   "air-horn.wav",
+  "rewind.wav",
   "thunder.wav?v=2"
 ].map(path => new URL(path, scope).href));
 

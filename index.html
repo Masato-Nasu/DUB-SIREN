@@ -101,7 +101,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.9</span>
+      <span class="version">V0.3.10</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -305,24 +305,17 @@ function moveDub(p) {
   adjust(dubFx.feedback.gain, .18 + p.x * .57, .02);
   adjust(dubFx.tone.frequency, 350 + (1-p.y)**2 * 6500, .02);
 }
-function fireRewind(point) {
-  const c = audio.context, t = c.currentTime, duration = .45 + point.x * 1.35;
-  const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
-  const buffer = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buffer.getChannelData(0);
-  // A synthetic vinyl pull-back: descending, rough, harmonic scrape.
-  for (let i=0;i<data.length;i++) {
-    const a=i/c.sampleRate;
-    data[i]=.34*Math.sin(2*Math.PI*170*a)+.18*Math.sin(2*Math.PI*347*a)+.12*Math.sin(2*Math.PI*703*a)+(Math.random()*2-1)*.24;
-  }
-  source.buffer=buffer; source.loop=true;
-  source.playbackRate.setValueAtTime(1.8+(1-point.y)*2,t);
-  source.playbackRate.exponentialRampToValueAtTime(.12,t+duration);
-  filter.type="lowpass"; filter.frequency.setValueAtTime(6500,t); filter.frequency.exponentialRampToValueAtTime(350,t+duration);
-  gain.gain.setValueAtTime(0,t); gain.gain.linearRampToValueAtTime(1.4,t+.015); gain.gain.exponentialRampToValueAtTime(.001,t+duration);
-  source.connect(filter).connect(gain).connect(audio.input);
-  let stopped=false; const hit={stop(){if(stopped)return;stopped=true;source.stop();}};
-  hits.add(hit); source.onended=()=>{hits.delete(hit);source.disconnect();filter.disconnect();gain.disconnect();};
-  source.start(t); source.stop(t+duration+.03);
+let rewindLoad;
+async function fireRewind(point, generation) {
+  // Short isolated effect from the reference recording supplied for this app.
+  rewindLoad ??= fetch("./rewind.wav")
+    .then(r => { if (!r.ok) throw new Error("Rewind sample unavailable"); return r.arrayBuffer(); })
+    .then(bytes => audio.context.decodeAudioData(bytes))
+    .catch(error => { rewindLoad = undefined; throw error; });
+  const buffer = await rewindLoad;
+  if (generation !== stopGeneration || document.hidden || mode !== "rewind") return;
+  const rate = Math.pow(2, (.5 - point.y) * .8) * (1.2 - point.x * .4);
+  playHit(buffer, rate, 12000, 1.15);
 }
 
 function move(point) {
@@ -432,7 +425,7 @@ async function start(id, point) {
     if (active.kind === "dub") {
       beginDub(active.point);
     } else if (active.kind === "rewind") {
-      fireRewind(active.point);
+      await fireRewind(active.point, active.generation);
     } else if (active.kind === "thunder") {
       const buffer = thunderBuffer ?? await prepareThunder();
       if (active.generation !== stopGeneration || document.hidden || mode !== "thunder") return;
