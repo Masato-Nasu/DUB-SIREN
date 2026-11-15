@@ -2,6 +2,8 @@
 
 const dubLocale = (() => {
   const english = {
+    dubNote: "Dub-mix the playing track", dubHint: "Play a track first. Move right for deeper echo, up/down for brightness. Release to let the echo ring out.",
+    rewindNote: "Tap for a rewind", rewindHint: "A vinyl rewind sound. Up/down for pitch, left/right for duration.",
     install: "Install", effects: "Sound effects", chooseTrack: "Choose audio file",
     language: "Language", noTrack: "No file selected",
     play: "▶ Play", pause: "Ⅱ Pause", trackInitial: "Choose an MP3 or WAV saved on your device.",
