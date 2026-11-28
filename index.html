@@ -103,7 +103,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.15</span>
+      <span class="version">V0.3.16</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -159,6 +159,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
     </div>
     <p class="track-name" id="track-name" data-i18n="trackInitial" role="status">端末に保存したMP3やWAVを選べます。</p>
     <p class="track-name" id="live-status" data-i18n="liveHint" role="status">別タブの音楽も取り込めます（Chrome）。</p>
+    <p class="track-name" id="live-channels" role="status" hidden></p>
     <details class="file-help"><summary data-i18n="fileHelp">ファイル選択が開かないとき</summary><p data-i18n="fileHelpText">ChatGPTアプリ内で開いている場合は、このページをChromeで開いて曲を選んでください。</p></details>
     <audio id="track" preload="metadata" hidden></audio>
     <div class="seek">
@@ -286,7 +287,8 @@ async function unlock() {
     });
     masterGain.gain.value = 0.85;
     // Leave a little peak headroom when effects and full-scale music overlap.
-    output.gain.value = 0.85;
+    // Reference listening: keep the dry music at unity when no effect is played.
+    output.gain.value = 1;
     input.connect(limiter).connect(volume).connect(master);
     context.createMediaElementSource(music).connect(trackGain);
     // The file and captured tab keep their left/right channels and musical dynamics.
@@ -628,6 +630,7 @@ const trackName = byId("track-name");
 const trackSeek = byId("track-seek");
 const liveButton = byId("live-input");
 const liveStatus = byId("live-status");
+const liveChannels = byId("live-channels");
 let musicUrl;
 let liveCapture;
 
@@ -641,6 +644,7 @@ function showLiveState(active, key, fallback) {
 
 function stopLive(key = "liveHint", fallback = "別タブの音楽も取り込めます（Chrome）。") {
   if (!liveCapture) return;
+  liveChannels.hidden = true;
   const { stream, source } = liveCapture;
   liveCapture = undefined;
   source.disconnect();
@@ -676,6 +680,15 @@ liveButton.addEventListener("click", async () => {
     music.pause();
     source.connect(audio.trackGain);
     liveCapture = { stream, source };
+    const channelCount = stream.getAudioTracks()[0].getSettings().channelCount;
+    if (channelCount === 1) {
+      dubLocale.set(liveChannels, "liveMono", "入力は1ch（モノラル）です。原音のステレオ感を再現できません。");
+    } else if (channelCount === 2) {
+      dubLocale.set(liveChannels, "liveStereo", "入力は2ch（ステレオ）として取得されています。");
+    } else {
+      dubLocale.set(liveChannels, "liveChannelsUnknown", "ブラウザが入力チャンネル数を報告していません。");
+    }
+    liveChannels.hidden = false;
     for (const track of stream.getTracks()) {
       track.addEventListener("ended", () => {
         if (liveCapture?.stream === stream) stopLive("liveEnded", "タブ音声の共有を終了しました。");
