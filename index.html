@@ -103,7 +103,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.17</span>
+      <span class="version">V0.3.18</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -219,7 +219,8 @@ const music = byId("track");
 const hits = new Set();
 const knobs = Object.fromEntries(["depth", "time", "feedback", "echo", "volume"].map(id => [id, byId(id)]));
 const level = id => Number(knobs[id].value) / 100;
-const sirenLevels = { sine: 5.5, triangle: 1.95, square: 0.36 };
+// Moderate SIREN level to sit alongside HORN, THUNDER and REWIND in the mix.
+const sirenLevels = { sine: 4.675, triangle: 1.6575, square: 0.306 };
 let audio;
 let gesture;
 let voice;
@@ -339,7 +340,7 @@ async function fireRewind(point, generation) {
   const buffer = await rewindLoad;
   if (generation !== stopGeneration || document.hidden || mode !== "rewind") return;
   const rate = Math.pow(2, (.5 - point.y) * .8) * (1.2 - point.x * .4);
-  playHit(buffer, rate, 12000, 1.15);
+  playHit(buffer, rate, 12000, 1.55);
 }
 
 function move(point) {
