@@ -103,7 +103,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.14</span>
+      <span class="version">V0.3.15</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -263,6 +263,8 @@ async function unlock() {
     const headroom = context.createGain();
     const peakGuard = context.createWaveShaper();
     const masterGain = context.createGain();
+    // Final summing bus: preserve the original stereo music, independently mix FX.
+    const output = context.createGain();
     const analyser = context.createAnalyser();
     analyser.fftSize = 1024;
     limiter.threshold.value = -12;
@@ -283,11 +285,16 @@ async function unlock() {
       return magnitude <= 0.93 ? sample : Math.sign(sample) * (0.93 + 0.22 * Math.tanh((magnitude - 0.93) / 0.22));
     });
     masterGain.gain.value = 0.85;
+    // Leave a little peak headroom when effects and full-scale music overlap.
+    output.gain.value = 0.85;
     input.connect(limiter).connect(volume).connect(master);
     context.createMediaElementSource(music).connect(trackGain);
-    trackGain.connect(musicDry).connect(master);
-    master.connect(headroom).connect(peakGuard).connect(masterGain).connect(analyser).connect(context.destination);
-    audio = { context, input, limiter, volume, trackGain, musicDry, master, masterGain, analyser, samples: new Float32Array(analyser.fftSize) };
+    // The file and captured tab keep their left/right channels and musical dynamics.
+    trackGain.connect(musicDry).connect(output);
+    // Compress/soft-limit the generated effects only, not the original music.
+    master.connect(headroom).connect(peakGuard).connect(masterGain).connect(output);
+    output.connect(analyser).connect(context.destination);
+    audio = { context, input, limiter, volume, trackGain, musicDry, master, masterGain, output, analyser, samples: new Float32Array(analyser.fftSize) };
     makeEcho();
   }
   return audio.context.state === "running" ? Promise.resolve() : audio.context.resume();
@@ -788,7 +795,7 @@ function finishRecording(current, failed = false) {
   if (recording !== current) return;
   recording = undefined;
   clearInterval(current.timer);
-  audio.masterGain.disconnect(current.destination);
+  audio.output.disconnect(current.destination);
   for (const track of current.destination.stream.getTracks()) track.stop();
   record.disabled = false;
   record.classList.remove("recording");
@@ -824,7 +831,7 @@ record.addEventListener("click", async () => {
     const recorder = new Recorder(destination.stream, mimeType ? { mimeType } : undefined);
     const current = { recorder, destination, chunks: [], started: performance.now() };
     recording = current;
-    audio.masterGain.connect(destination);
+    audio.output.connect(destination);
     recorder.addEventListener("dataavailable", event => {
       if (event.data.size) current.chunks.push(event.data);
     });
