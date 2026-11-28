@@ -10,6 +10,7 @@ const dubLocale = (() => {
     liveHint: "Play music in another Chrome tab, then click LIVE INPUT.",
     liveActive: "LIVE INPUT connected. Use FIRE to play over the music.",
     liveEnded: "Tab audio sharing has ended.",
+    liveDoubleWarning: "This browser may not suppress original tab playback. Update Chrome if you hear double audio.",
     liveNoAudio: "No sound detected. Select a Chrome tab and enable Share tab audio.",
     liveChooseTab: "Please select a Chrome tab, not your entire screen.",
     liveCancelled: "Audio sharing was not started.",

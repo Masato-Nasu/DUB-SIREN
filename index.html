@@ -102,7 +102,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.11</span>
+      <span class="version">V0.3.12</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -631,7 +631,10 @@ liveButton.addEventListener("click", async () => {
     // Start the audio context and tab picker in the same user gesture.
     const ready = unlock().then(() => true, () => false);
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 1 }, audio: true,
+      video: { frameRate: 1 },
+      // Prevent the captured tab from playing directly through the speakers.
+      // Only the processed DUB SIREN output should be heard.
+      audio: { suppressLocalAudioPlayback: true },
       selfBrowserSurface: "exclude", systemAudio: "exclude"
     });
     if (!await ready) throw new Error("audio-unavailable");
@@ -647,7 +650,14 @@ liveButton.addEventListener("click", async () => {
         if (liveCapture?.stream === stream) stopLive("liveEnded", "タブ音声の共有を終了しました。");
       }, { once: true });
     }
-    showLiveState(true, "liveActive", "LIVE INPUT接続中。いつものFIREパッドで演奏できます。");
+    const suppression = stream.getAudioTracks()[0].getSettings().suppressLocalAudioPlayback;
+    const supported = navigator.mediaDevices.getSupportedConstraints?.().suppressLocalAudioPlayback;
+    const doubleAudioRisk = suppression === false || (supported !== true && suppression !== true);
+    showLiveState(true,
+      doubleAudioRisk ? "liveDoubleWarning" : "liveActive",
+      doubleAudioRisk
+        ? "元のタブの音声を抑制できない可能性があります。二重に聞こえる場合はChromeを更新してください。"
+        : "LIVE INPUT接続中。いつものFIREパッドで演奏できます。");
   } catch (error) {
     if (stream) for (const track of stream.getTracks()) track.stop();
     const key = error?.message === "no-audio" ? "liveNoAudio" :
