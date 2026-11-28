@@ -102,7 +102,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.12</span>
+      <span class="version">V0.3.13</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -255,6 +255,9 @@ async function unlock() {
     const limiter = context.createDynamicsCompressor();
     const volume = context.createGain();
     const trackGain = context.createGain();
+    // Separate the music's dry path from the echo send for expressive DUB SPACE mixing.
+    const musicDry = context.createGain();
+    musicDry.gain.value = 1;
     const master = context.createDynamicsCompressor();
     const headroom = context.createGain();
     const peakGuard = context.createWaveShaper();
@@ -276,9 +279,10 @@ async function unlock() {
     });
     masterGain.gain.value = 0.85;
     input.connect(limiter).connect(volume).connect(master);
-    context.createMediaElementSource(music).connect(trackGain).connect(master);
+    context.createMediaElementSource(music).connect(trackGain);
+    trackGain.connect(musicDry).connect(master);
     master.connect(headroom).connect(peakGuard).connect(masterGain).connect(analyser).connect(context.destination);
-    audio = { context, input, limiter, volume, trackGain, master, masterGain, analyser, samples: new Float32Array(analyser.fftSize) };
+    audio = { context, input, limiter, volume, trackGain, musicDry, master, masterGain, analyser, samples: new Float32Array(analyser.fftSize) };
     makeEcho();
   }
   return audio.context.state === "running" ? Promise.resolve() : audio.context.resume();
@@ -300,13 +304,16 @@ function beginDub(point) {
     dubFx = {send, delay, tone, feedback, wet};
   }
   adjust(dubFx.delay.delayTime, Number(byId("time").value) / 1000, .03);
-  adjust(dubFx.wet.gain, .65, .01);
+  adjust(dubFx.wet.gain, .95, .01);
   moveDub(point);
 }
 function moveDub(p) {
-  adjust(dubFx.send.gain, p.x * .8, .015);
-  adjust(dubFx.feedback.gain, .18 + p.x * .57, .02);
-  adjust(dubFx.tone.frequency, 350 + (1-p.y)**2 * 6500, .02);
+  // Right = deep echo; duck the dry music slightly so the repeats stay audible.
+  // Restore the dry signal when FIRE is released.
+  adjust(dubFx.send.gain, p.x * 1.15, .018);
+  adjust(audio.musicDry.gain, 1 - p.x * .60, .03);
+  adjust(dubFx.feedback.gain, .20 + p.x * .62, .02);
+  adjust(dubFx.tone.frequency, 450 + (1-p.y)**2 * 8500, .02);
 }
 let rewindLoad;
 async function fireRewind(point, generation) {
@@ -447,7 +454,10 @@ async function start(id, point) {
 }
 
 function release() {
-  if (dubFx) adjust(dubFx.send.gain, 0, .015);
+  if (dubFx) {
+    adjust(dubFx.send.gain, 0, .015);
+    adjust(audio.musicDry.gain, 1, .065);
+  }
   gesture = undefined;
   pad.classList.remove("active");
   if (!voice) return;
