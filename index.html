@@ -69,6 +69,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
 .mixer{margin-top:13px}
 .transport,.record-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .transport .kill,.record-row .kill{min-height:38px}
+.live-input[aria-pressed="true"]{background:#38251d;color:var(--accent);border-color:var(--accent)}
 .transport .kill:disabled,.record-row .kill:disabled{opacity:.5;cursor:default}
 .file-picker{position:relative;width:126px}
 .track-file{display:block;width:100%;min-height:38px;font-size:0;cursor:pointer}
@@ -101,7 +102,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.10</span>
+      <span class="version">V0.3.11</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -152,16 +153,18 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <span class="file-caption" aria-hidden="true" data-i18n="chooseTrack">曲を選ぶ</span>
       </div>
       <span class="track-filename" id="track-filename" data-i18n="noTrack">ファイル未選択</span>
+      <button type="button" class="kill live-input" id="live-input" data-i18n="liveStart" aria-pressed="false">◎ LIVE INPUT</button>
       <button type="button" class="kill" id="track-play" data-i18n="play" disabled>▶ 再生</button>
     </div>
     <p class="track-name" id="track-name" data-i18n="trackInitial" role="status">端末に保存したMP3やWAVを選べます。</p>
+    <p class="track-name" id="live-status" data-i18n="liveHint" role="status">別タブの音楽も取り込めます（Chrome）。</p>
     <details class="file-help"><summary data-i18n="fileHelp">ファイル選択が開かないとき</summary><p data-i18n="fileHelpText">ChatGPTアプリ内で開いている場合は、このページをChromeで開いて曲を選んでください。</p></details>
     <audio id="track" preload="metadata" hidden></audio>
     <div class="seek">
       <input type="range" id="track-seek" min="0" max="1" step="0.1" value="0" aria-label="曲の再生位置" data-i18n-label="seek" disabled>
       <output class="output" id="track-time">0:00 / 0:00</output>
     </div>
-    <label class="slider track-volume"><span class="label" data-i18n="trackVolume">曲の音量</span><input id="track-volume" type="range" min="0" max="100" value="67"><output class="output" for="track-volume" id="track-volume-out">67%</output></label>
+    <label class="slider track-volume"><span class="label" id="track-volume-label" data-i18n="trackVolume">曲の音量</span><input id="track-volume" type="range" min="0" max="100" value="67"><output class="output" for="track-volume" id="track-volume-out">67%</output></label>
     <div class="record-row">
       <button type="button" class="kill record-button" id="record" data-i18n="recordStart">● 録音開始</button>
       <output class="output" id="record-time">0:00</output>
@@ -592,9 +595,83 @@ const trackFile = byId("track-file");
 const trackPlay = byId("track-play");
 const trackName = byId("track-name");
 const trackSeek = byId("track-seek");
+const liveButton = byId("live-input");
+const liveStatus = byId("live-status");
 let musicUrl;
+let liveCapture;
+
+function showLiveState(active, key, fallback) {
+  liveButton.setAttribute("aria-pressed", String(active));
+  dubLocale.set(liveButton, active ? "liveStop" : "liveStart", active ? "■ LIVE OFF" : "◎ LIVE INPUT");
+  dubLocale.set(byId("track-volume-label"), active ? "inputVolume" : "trackVolume", active ? "入力音量" : "曲の音量");
+  if (key) dubLocale.set(liveStatus, key, fallback);
+  updateTransport();
+}
+
+function stopLive(key = "liveHint", fallback = "別タブの音楽も取り込めます（Chrome）。") {
+  if (!liveCapture) return;
+  const { stream, source } = liveCapture;
+  liveCapture = undefined;
+  source.disconnect();
+  for (const track of stream.getTracks()) track.stop();
+  trackPlay.disabled = !musicUrl || Boolean(music.error);
+  showLiveState(false, key, fallback);
+}
+
+if (!navigator.mediaDevices?.getDisplayMedia) {
+  liveButton.disabled = true;
+  dubLocale.set(liveStatus, "liveUnsupported", "LIVE INPUTはデスクトップ版Chromeで使用してください。");
+}
+
+liveButton.addEventListener("click", async () => {
+  if (liveCapture) { stopLive(); return; }
+  liveButton.disabled = true;
+  let stream;
+  try {
+    // Start the audio context and tab picker in the same user gesture.
+    const ready = unlock().then(() => true, () => false);
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 1 }, audio: true,
+      selfBrowserSurface: "exclude", systemAudio: "exclude"
+    });
+    if (!await ready) throw new Error("audio-unavailable");
+    const surface = stream.getVideoTracks()[0]?.getSettings().displaySurface;
+    if (surface && surface !== "browser") throw new Error("not-tab");
+    if (!stream.getAudioTracks().length) throw new Error("no-audio");
+    const source = audio.context.createMediaStreamSource(stream);
+    music.pause();
+    source.connect(audio.trackGain);
+    liveCapture = { stream, source };
+    for (const track of stream.getTracks()) {
+      track.addEventListener("ended", () => {
+        if (liveCapture?.stream === stream) stopLive("liveEnded", "タブ音声の共有を終了しました。");
+      }, { once: true });
+    }
+    showLiveState(true, "liveActive", "LIVE INPUT接続中。いつものFIREパッドで演奏できます。");
+  } catch (error) {
+    if (stream) for (const track of stream.getTracks()) track.stop();
+    const key = error?.message === "no-audio" ? "liveNoAudio" :
+      error?.message === "not-tab" ? "liveChooseTab" :
+      error?.name === "NotAllowedError" || error?.name === "AbortError" ? "liveCancelled" : "liveError";
+    const fallback = {
+      liveNoAudio: "音声が見つかりません。Chromeで「タブの音声も共有」をオンにしてください。",
+      liveChooseTab: "「Chromeタブ」を選んでください。画面全体は取り込めません。",
+      liveCancelled: "音声の共有を開始しませんでした。",
+      liveError: "LIVE INPUTを開始できませんでした。Chromeでお試しください。"
+    }[key];
+    dubLocale.set(liveStatus, key, fallback);
+  } finally {
+    liveButton.disabled = false;
+  }
+});
 
 function updateTransport() {
+  if (liveCapture) {
+    trackSeek.disabled = true;
+    trackPlay.disabled = true;
+    byId("track-time").value = "LIVE INPUT";
+    return;
+  }
   const canSeek = Number.isFinite(music.duration) && music.duration > 0;
   trackSeek.disabled = !canSeek;
   trackSeek.max = canSeek ? music.duration : 1;
@@ -607,6 +684,7 @@ function updateTransport() {
 trackFile.addEventListener("change", () => {
   const file = trackFile.files[0];
   if (!file) return;
+  stopLive();
   const filename = byId("track-filename");
   delete filename.dataset.i18n;
   filename.textContent = file.name;
@@ -623,6 +701,7 @@ trackFile.addEventListener("change", () => {
 });
 
 trackPlay.addEventListener("click", async () => {
+  if (liveCapture) return;
   if (!music.paused) {
     music.pause();
     return;
@@ -774,7 +853,7 @@ function draw() {
   painter.lineWidth = 1.6 * ratio;
   painter.stroke();
   scope.classList.toggle("on", lit);
-  const state = voice || hits.size ? "LIVE" : lit ? music.paused ? "ECHO" : "MUSIC" : "STANDBY";
+  const state = voice || hits.size ? "LIVE" : lit ? liveCapture ? "LIVE INPUT" : music.paused ? "ECHO" : "MUSIC" : "STANDBY";
   if (monitor.textContent !== state) monitor.textContent = state;
   requestAnimationFrame(draw);
 }
