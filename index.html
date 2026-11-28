@@ -10,6 +10,7 @@
 <link rel="icon" type="image/png" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="preload" href="./air-horn.wav" as="fetch" crossorigin>
+<link rel="preload" href="./thunder.wav?v=2" as="fetch" crossorigin>
 <style>
 :root{color-scheme:dark;--ink:#161715;--paper:#eae7da;--muted:#afad9e;--accent:#ff7b48;--line:#464741;--panel:#222420}
 *{box-sizing:border-box}
@@ -102,7 +103,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.13</span>
+      <span class="version">V0.3.14</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -164,7 +165,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
       <input type="range" id="track-seek" min="0" max="1" step="0.1" value="0" aria-label="曲の再生位置" data-i18n-label="seek" disabled>
       <output class="output" id="track-time">0:00 / 0:00</output>
     </div>
-    <label class="slider track-volume"><span class="label" id="track-volume-label" data-i18n="trackVolume">曲の音量</span><input id="track-volume" type="range" min="0" max="100" value="67"><output class="output" for="track-volume" id="track-volume-out">67%</output></label>
+    <label class="slider track-volume"><span class="label" id="track-volume-label" data-i18n="trackVolume">曲の音量</span><input id="track-volume" type="range" min="0" max="100" value="100"><output class="output" for="track-volume" id="track-volume-out">100%</output></label>
     <div class="record-row">
       <button type="button" class="kill record-button" id="record" data-i18n="recordStart">● 録音開始</button>
       <output class="output" id="record-time">0:00</output>
@@ -250,7 +251,7 @@ async function unlock() {
   if (!audio) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) throw new Error("Web Audio is unavailable");
-    const context = new AudioContextClass();
+    const context = new AudioContextClass({ latencyHint: "interactive" });
     const input = context.createGain();
     const limiter = context.createDynamicsCompressor();
     const volume = context.createGain();
@@ -268,10 +269,14 @@ async function unlock() {
     limiter.ratio.value = 12;
     volume.gain.value = level("volume") * 0.68;
     trackGain.gain.value = Number(byId("track-volume").value) / 100;
-    master.threshold.value = -6;
-    master.ratio.value = 8;
-    // Keep ordinary levels linear and round off peaks before playback and recording.
-    headroom.gain.value = 0.5;
+    // Preserve musical transients; use only gentle compression before the peak guard.
+    master.threshold.value = -3;
+    master.ratio.value = 3;
+    master.knee.value = 6;
+    master.attack.value = 0.004;
+    master.release.value = 0.15;
+    // Higher music headroom than earlier versions; the waveshaper still caps peaks.
+    headroom.gain.value = 0.9;
     peakGuard.curve = Float32Array.from({ length: 4097 }, (_, index) => {
       const sample = 4 * index / 4096 - 2;
       const magnitude = Math.abs(sample);
@@ -437,9 +442,15 @@ async function start(id, point) {
     } else if (active.kind === "rewind") {
       await fireRewind(active.point, active.generation);
     } else if (active.kind === "thunder") {
-      const buffer = thunderBuffer ?? await prepareThunder();
+      // Do not play an old tap late after the sample finishes downloading/decoding.
+      if (!thunderBuffer) {
+        prepareThunder().catch(() => {});
+        dubLocale.set(byId("status"), "thunderLoading", "THUNDERを準備中です。読み込み後にもう一度FIREを押してください。");
+        byId("status").hidden = false;
+        return;
+      }
       if (active.generation !== stopGeneration || document.hidden || mode !== "thunder") return;
-      playHit(buffer, 1.14 - active.point.y * 0.29, 3200 + active.point.x * 7200, 2.15);
+      playHit(thunderBuffer, 1.14 - active.point.y * 0.29, 3200 + active.point.x * 7200, 2.15);
     } else if (active.kind === "horn") {
       await fireHorn(active.point, active.generation);
     } else {
@@ -576,7 +587,10 @@ for (const button of modeButtons) {
     if (mode === button.dataset.mode) return;
     release();
     mode = button.dataset.mode;
-    if (mode === "thunder") unlock().catch(() => {});
+    if (mode === "thunder") {
+      prepareThunder().catch(() => {});
+      unlock().catch(() => {});
+    }
     for (const item of modeButtons) item.setAttribute("aria-pressed", String(item === button));
     updatePadCopy();
   });
