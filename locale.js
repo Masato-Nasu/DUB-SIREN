@@ -10,7 +10,7 @@ const dubLocale = (() => {
     liveHint: "Play music in another Chrome tab, then click LIVE INPUT.",
     liveActive: "LIVE INPUT connected. Use FIRE to play over the music.",
     liveEnded: "Tab audio sharing has ended.",
-    liveMono: "Captured audio is mono (1 channel). The original stereo width cannot be preserved.",
+    liveMono: "Captured audio is mono (1 channel). For original stereo sound, use Choose audio file instead.",
     liveStereo: "Captured audio reports 2 channels (stereo).",
     liveChannelsUnknown: "The browser does not report the captured audio channel count.",
     liveDoubleWarning: "This browser may not suppress original tab playback. Update Chrome if you hear double audio.",
