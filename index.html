@@ -103,7 +103,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.16</span>
+      <span class="version">V0.3.17</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -665,11 +665,17 @@ liveButton.addEventListener("click", async () => {
   try {
     // Start the audio context and tab picker in the same user gesture.
     const ready = unlock().then(() => true, () => false);
+    // A soft stereo preference cannot force the tab to provide two channels.
+    // Avoid microphone-style audio processing when the browser supports these constraints.
+    const supported = navigator.mediaDevices.getSupportedConstraints?.() ?? {};
+    const captureAudio = { suppressLocalAudioPlayback: true };
+    if (supported.channelCount) captureAudio.channelCount = { ideal: 2 };
+    if (supported.echoCancellation) captureAudio.echoCancellation = false;
+    if (supported.noiseSuppression) captureAudio.noiseSuppression = false;
+    if (supported.autoGainControl) captureAudio.autoGainControl = false;
     stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 1 },
-      // Prevent the captured tab from playing directly through the speakers.
-      // Only the processed DUB SIREN output should be heard.
-      audio: { suppressLocalAudioPlayback: true },
+      audio: captureAudio,
       selfBrowserSurface: "exclude", systemAudio: "exclude"
     });
     if (!await ready) throw new Error("audio-unavailable");
@@ -682,7 +688,7 @@ liveButton.addEventListener("click", async () => {
     liveCapture = { stream, source };
     const channelCount = stream.getAudioTracks()[0].getSettings().channelCount;
     if (channelCount === 1) {
-      dubLocale.set(liveChannels, "liveMono", "入力は1ch（モノラル）です。原音のステレオ感を再現できません。");
+      dubLocale.set(liveChannels, "liveMono", "入力は1ch（モノラル）です。音楽の左右の広がりを保つには「曲を選ぶ」から音声ファイルを使ってください。");
     } else if (channelCount === 2) {
       dubLocale.set(liveChannels, "liveStereo", "入力は2ch（ステレオ）として取得されています。");
     } else {
@@ -695,8 +701,8 @@ liveButton.addEventListener("click", async () => {
       }, { once: true });
     }
     const suppression = stream.getAudioTracks()[0].getSettings().suppressLocalAudioPlayback;
-    const supported = navigator.mediaDevices.getSupportedConstraints?.().suppressLocalAudioPlayback;
-    const doubleAudioRisk = suppression === false || (supported !== true && suppression !== true);
+    const supportsSuppression = navigator.mediaDevices.getSupportedConstraints?.().suppressLocalAudioPlayback;
+    const doubleAudioRisk = suppression === false || (supportsSuppression !== true && suppression !== true);
     showLiveState(true,
       doubleAudioRisk ? "liveDoubleWarning" : "liveActive",
       doubleAudioRisk
