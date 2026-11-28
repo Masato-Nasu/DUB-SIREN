@@ -1,7 +1,7 @@
 "use strict";
 
 const cachePrefix = "dub-siren:";
-const cacheName = cachePrefix + "v0.3.16";
+const cacheName = cachePrefix + "v0.3.16.1";
 const scope = new URL(self.registration.scope);
 const indexPath = new URL("index.html", scope).pathname;
 const appPage = scope.href;
@@ -43,11 +43,27 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url);
   const isAppPage = url.origin === scope.origin &&
     (url.pathname === scope.pathname || url.pathname === indexPath);
-  const cachedUrl = request.mode === "navigate" && isAppPage ? appPage : url.href;
-  if (!assets.has(cachedUrl)) return;
+  if (request.mode === "navigate" && isAppPage) {
+    // Network-first for app pages: a cached PWA must not hide a new release.
+    event.respondWith((async () => {
+      const cache = await caches.open(cacheName);
+      try {
+        const response = await fetch(request, { cache: "no-store" });
+        if (response.ok && !response.redirected) {
+          await cache.put(appPage, response.clone()).catch(() => {});
+        }
+        return response;
+      } catch {
+        return (await cache.match(appPage)) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  if (!assets.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const response = await cache.match(cachedUrl);
+    const response = await cache.match(url.href);
     return response && !response.redirected ? response : fetch(request);
   })());
 });
