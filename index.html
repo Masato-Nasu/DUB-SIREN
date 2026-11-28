@@ -103,7 +103,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.18</span>
+      <span class="version">V0.3.19</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -220,7 +220,7 @@ const hits = new Set();
 const knobs = Object.fromEntries(["depth", "time", "feedback", "echo", "volume"].map(id => [id, byId(id)]));
 const level = id => Number(knobs[id].value) / 100;
 // Moderate SIREN level to sit alongside HORN, THUNDER and REWIND in the mix.
-const sirenLevels = { sine: 4.675, triangle: 1.6575, square: 0.306 };
+const sirenLevels = { sine: 3.0, triangle: 1.6575, square: 0.306 };
 let audio;
 let gesture;
 let voice;
