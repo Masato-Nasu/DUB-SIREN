@@ -2,6 +2,7 @@
 
 const dubLocale = (() => {
   const english = {
+    decimalNote: "Hold to play the sequence", decimalHint: "Up/down for pitch, left/right for sequence rate. Adjust ALPHA to change the sequence and SMOOTH for glide. The sequence restarts with each press.",
     dubNote: "Dub-mix the playing track", dubHint: "Play a track first. Move right for deeper echo, up/down for brightness. Release to let the echo ring out.",
     rewindNote: "Tap for a rewind", rewindHint: "A vinyl rewind sound. Up/down for pitch, left/right for duration.",
     install: "Install", effects: "Sound effects", chooseTrack: "Choose audio file",
@@ -107,3 +108,4 @@ const dubLocale = (() => {
   render();
   return { set, text: translate };
 })();
+

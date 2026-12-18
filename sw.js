@@ -1,7 +1,7 @@
 "use strict";
 
 const cachePrefix = "dub-siren:";
-const cacheName = cachePrefix + "v0.3.19";
+const cacheName = cachePrefix + "v0.3.20";
 const scope = new URL(self.registration.scope);
 const indexPath = new URL("index.html", scope).pathname;
 const appPage = scope.href;
@@ -67,3 +67,4 @@ self.addEventListener("fetch", event => {
     return response && !response.redirected ? response : fetch(request);
   })());
 });
+
