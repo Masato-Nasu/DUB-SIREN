@@ -68,6 +68,9 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
 .modes .wave{flex:0 1 118px;min-height:32px}
 .modes .wave[aria-pressed="true"]{background:#38251d;color:var(--accent);border-color:var(--accent)}
 .mixer{margin-top:13px}
+.decimal-controls[hidden]{display:none}
+.decimal-controls{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.decimal-readout{margin:4px 0 0;font:10px ui-monospace,monospace;color:var(--muted)}
 .transport,.record-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .transport .kill,.record-row .kill{min-height:38px}
 .live-input[aria-pressed="true"]{background:#38251d;color:var(--accent);border-color:var(--accent)}
@@ -103,7 +106,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button class="kill" type="button" data-language="ja" lang="en" aria-pressed="true">JAPANESE</button>
         <button class="kill" type="button" data-language="en" lang="en" aria-pressed="false">EN</button>
       </div>
-      <span class="version">V0.3.19</span>
+      <span class="version">V0.3.20</span>
     </div>
   </header>
   <div class="scope" id="scope">
@@ -116,6 +119,7 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
     <button type="button" class="wave" data-mode="dub" aria-pressed="false">DUB SPACE</button>
     <button type="button" class="wave" data-mode="rewind" aria-pressed="false">REWIND</button>
     <button type="button" class="wave" data-mode="thunder" aria-pressed="false">THUNDER</button>
+    <button type="button" class="wave" data-mode="decimal" aria-pressed="false">DECIMALOOP</button>
   </div>
   <button class="pad" id="pad" type="button" aria-describedby="hint">
     <span class="axis axis-y" id="axis-y">↕ PITCH</span>
@@ -134,6 +138,11 @@ input[type="range"]{width:100%;height:30px;margin:0;accent-color:var(--accent);c
         <button type="button" class="wave" data-wave="square" aria-pressed="true">SQUARE</button>
       </div>
       <label class="slider"><span class="label" data-i18n="depth">揺れの深さ</span><input id="depth" type="range" min="0" max="100" value="53"><output class="output" for="depth" id="depth-out">53%</output></label>
+      <div class="decimal-controls" id="decimal-controls" hidden>
+        <label class="slider"><span class="label">ALPHA</span><input id="alpha" type="range" min="2.000001" max="2.249999" step="0.000001" value="2.137000"><output class="output" for="alpha" id="alpha-out">2.137000</output></label>
+        <label class="slider"><span class="label">SMOOTH</span><input id="smooth" type="range" min="0" max="100" step="1" value="35"><output class="output" for="smooth" id="smooth-out">35%</output></label>
+        <p class="decimal-readout"><span id="decimal-rate">RATE 2.0 Hz</span> · <span id="decimal-value">x₀ = 0.500000</span></p>
+      </div>
     </div>
     <div class="module">
       <h2><span>02</span> TAPE DELAY</h2>
@@ -349,7 +358,12 @@ function move(point) {
   target.style.top = (point.y * 100) + "%";
   if (!voice) return;
   adjust(voice.osc.frequency, 125 * Math.pow(8, 1 - point.y));
-  adjust(voice.lfo.frequency, 0.55 * Math.pow(22, point.x));
+  if (voice.decimal) {
+    voice.decimal.rate = decimalRate(point);
+    byId("decimal-rate").textContent = "RATE " + voice.decimal.rate.toFixed(1) + " Hz";
+  } else {
+    adjust(voice.lfo.frequency, 0.55 * Math.pow(22, point.x));
+  }
 }
 
 function makeSiren(point) {
@@ -370,6 +384,52 @@ function makeSiren(point) {
   lfo.start();
   osc.start();
   return { osc, lfo, depth, envelope };
+}
+
+// Musical floating-point interpretation of the DECIMALOOP recurrence.
+function decimalRate(point) {
+  return 0.55 * Math.pow(22, point.x);
+}
+function nextDecimal(state, alpha) {
+  const quotient = Math.pow(++state.n, alpha) / (1 + state.x);
+  state.x = quotient - Math.floor(quotient);
+  return state.x;
+}
+function makeDecimal(point) {
+  const { context, input } = audio;
+  const osc = context.createOscillator();
+  const envelope = context.createGain();
+  osc.type = wave;
+  osc.frequency.value = 125 * Math.pow(8, 1 - point.y);
+  envelope.gain.value = 0;
+  osc.connect(envelope).connect(input);
+  const decimal = { n: 0, x: .5, rate: decimalRate(point), next: context.currentTime, timer: undefined };
+  byId("decimal-rate").textContent = "RATE " + decimal.rate.toFixed(1) + " Hz";
+  const schedule = () => {
+    const now = context.currentTime;
+    // Recover from a suspended or throttled tab without a burst of old events.
+    if (decimal.next < now) decimal.next = now;
+    while (decimal.next < now + .10) {
+      const value = nextDecimal(decimal, Number(byId("alpha").value));
+      const cents = (2 * value - 1) * level("depth") * 1150;
+      const period = 1 / decimal.rate;
+      const smooth = Number(byId("smooth").value) / 100;
+      if (smooth === 0) osc.detune.setValueAtTime(cents, decimal.next);
+      else osc.detune.setTargetAtTime(cents, decimal.next, Math.max(.001, period * smooth * .33));
+      byId("decimal-value").textContent = "x" + decimal.n + " = " + value.toFixed(6);
+      decimal.next += period;
+    }
+  };
+  schedule();
+  decimal.timer = setInterval(schedule, 25);
+  adjust(envelope.gain, sirenLevels[wave], .012);
+  osc.start();
+  return { osc, envelope, decimal };
+}
+for (const id of ["alpha", "smooth"]) {
+  byId(id).addEventListener("input", () => {
+    byId(id + "-out").value = id === "alpha" ? Number(byId(id).value).toFixed(6) : byId(id).value + "%";
+  });
 }
 
 async function fireHorn(point, generation) {
@@ -445,7 +505,7 @@ async function start(id, point) {
   try {
     if (audio?.context.state !== "running") await unlock();
     if (active.generation !== stopGeneration || document.hidden) return;
-    if (["siren", "dub", "rewind"].includes(active.kind) && gesture !== active) return;
+    if (["siren", "decimal", "dub", "rewind"].includes(active.kind) && gesture !== active) return;
     byId("status").hidden = true;
     if (active.kind === "dub") {
       beginDub(active.point);
@@ -464,7 +524,7 @@ async function start(id, point) {
     } else if (active.kind === "horn") {
       await fireHorn(active.point, active.generation);
     } else {
-      voice = makeSiren(active.point);
+      voice = active.kind === "decimal" ? makeDecimal(active.point) : makeSiren(active.point);
     }
   } catch {
     if (active.generation !== stopGeneration || document.hidden) return;
@@ -482,19 +542,20 @@ function release() {
   gesture = undefined;
   pad.classList.remove("active");
   if (!voice) return;
-  const { osc, lfo, depth, envelope } = voice;
+  const { osc, lfo, depth, envelope, decimal } = voice;
+  if (decimal) clearInterval(decimal.timer);
   voice = undefined;
   const now = audio.context.currentTime;
   envelope.gain.cancelScheduledValues(now);
   envelope.gain.setTargetAtTime(0, now, 0.018);
   osc.onended = () => {
     osc.disconnect();
-    lfo.disconnect();
-    depth.disconnect();
+    lfo?.disconnect();
+    depth?.disconnect();
     envelope.disconnect();
   };
   osc.stop(now + 0.13);
-  lfo.stop(now + 0.13);
+  lfo?.stop(now + 0.13);
 }
 
 function clearEcho() {
@@ -573,6 +634,7 @@ for (const button of document.querySelectorAll("[data-wave]")) {
 }
 
 const modes = {
+  decimal: ["RATE ↔", "押して数列を鳴らす", "上下で音程、左右で数列の速さ。ALPHAで数列、SMOOTHで変化の滑らかさを調整。押すたびに数列は初期値から始まります。"],
   dub: ["DRY ← ECHO →", "再生中の曲を指でDUBミックス", "先に曲を再生。右へ動かすと深いエコー、上下で明るさ。離すと余韻が続きます。"],
   rewind: ["SHORT ← LONG →", "タップでリワインド", "レコードを巻き戻すような効果音。上下で音程、左右で長さを変えられます。"],
   siren: ["MODULATION ↔", "押して鳴らす", "上下で音程、左右で揺れの速さ。離すと残響が続きます。"],
@@ -581,6 +643,11 @@ const modes = {
 };
 function updatePadCopy() {
   const [axis, note, hint] = modes[mode];
+  byId("decimal-controls").hidden = mode !== "decimal";
+  if (mode === "decimal" && !voice) {
+    byId("decimal-value").textContent = "x₀ = 0.500000";
+    byId("decimal-rate").textContent = "RATE " + decimalRate({x: .42}).toFixed(1) + " Hz";
+  }
   document.querySelector(".pad-title").textContent = mode === "dub" ? "DUB SPACE" : mode === "rewind" ? "REWIND" : "FIRE";
   byId("axis-x").textContent = axis;
   byId("axis-y").textContent = mode === "dub" ? "↑ BRIGHT / ↓ DARK" : mode === "thunder" ? "↕ RUMBLE" : "↕ PITCH";
@@ -607,7 +674,7 @@ for (const button of modeButtons) {
 }
 
 const parameters = {
-  depth: () => { if (voice) adjust(voice.depth.gain, level("depth") * 1150); },
+  depth: () => { if (voice?.depth) adjust(voice.depth.gain, level("depth") * 1150); },
   time: () => adjust(audio.echo.delay.delayTime, Number(knobs.time.value) / 1000, 0.045),
   feedback: () => adjust(audio.echo.feedback.gain, level("feedback")),
   echo: () => adjust(audio.echo.wet.gain, level("echo") * 0.72),
@@ -922,3 +989,4 @@ requestAnimationFrame(draw);
 </script>
 </body>
 </html>
+
