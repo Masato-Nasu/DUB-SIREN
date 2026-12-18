@@ -3,7 +3,7 @@
 A browser instrument for dub-style sound effects and live mix recording.  
 曲を流しながら、ダブサイレン、エアホーン、スプリングの破裂音を重ねて録音するブラウザー楽器です。
 
-[Play DUB SIREN v0.3.8](https://masato-nasu.github.io/DUB-SIREN/)
+[Play DUB SIREN v0.3.20](https://masato-nasu.github.io/DUB-SIREN/)
 
 [Open in English](https://masato-nasu.github.io/DUB-SIREN/?lang=en) · [日本語で開く](https://masato-nasu.github.io/DUB-SIREN/?lang=ja)
 
@@ -12,6 +12,7 @@ A browser instrument for dub-style sound effects and live mix recording.
 ## Play
 
 - **SIREN** — Hold FIRE and slide vertically for pitch or horizontally for modulation speed. Space also triggers FIRE on a keyboard.
+- **DECIMALOOP** — Hold FIRE to play the fractional recurrence `xₙ = frac(n^α / (1 + xₙ₋₁))`, starting from `x₀ = 0.5`. Drag vertically for pitch and horizontally for sequence rate; ALPHA changes the sequence, SMOOTH controls glide, and Mod depth controls the pitch range. Uses musical floating-point arithmetic, not the cryptographic engine.
 - **AIR HORN** — Tap FIRE for a short horn hit. Tap repeatedly to play a rhythm.
 - **THUNDER** — Tap FIRE for a sharp spring-reverb crash. The hit position controls its pitch and brightness.
 - **TAPE DELAY** — Adjust the delay time, feedback and amount. Use the stop button to cut the tail.
